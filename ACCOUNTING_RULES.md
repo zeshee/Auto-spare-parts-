@@ -1,0 +1,13 @@
+# Accounting rules and current limitations
+
+All amounts are rounded to two decimals. An invoice's line total is quantity × rate; subtotal is the sum of lines; grand total is subtotal minus a non-negative discount; remaining is total minus recorded allocations. Sales and purchases store payment status and creator metadata. Sales and purchases do not consult or update inventory.
+
+Customer invoices represent receivables and supplier purchases represent payables. Customer receipts reduce sales balances; supplier payments reduce purchase balances. Cash/bank movements are recorded once for positive payments, with receipts as inflows and supplier payments as outflows. A credit invoice with no payment does not create a cash movement. Party statements apply explicit opening debit/credit balances, invoices, payments and return adjustments. Dashboard receivable/payable balances use party statement running balances through the selected `to` date.
+
+Permanent sale invoices are recorded immediately. A Digital Journal item has a server-generated 24-hour due time. Ledger posting changes only workflow status and must not add another invoice amount. Temporary customer invoices remain follow-up entries; an unpaid overdue temporary invoice can trigger a system notification. Automatic posting currently runs in the server scheduler, but configurable delay is not used by due-time calculation.
+
+Sales and purchase returns are separate linked records, quantity-checked against prior non-reversed returns. Sales credit adjustments and purchase payable credits reduce balances. A sales cash refund reopens the receivable to reflect refunded cash. Supplier cash refunds are explicitly rejected because supplier debit-balance accounting is not implemented; record supplier returns as credits only. Returns and payments can be reversed with reason/audit/counter-movement.
+
+Cash and bank totals include movements in the transaction cashbook but do not include configurable account opening balances, transfers, or multiple bank accounts. They are not a complete cash/bank reconciliation.
+
+The JSON transaction journal is a single-process write-ahead/redo log: a transaction records intended replacement arrays before replacing touched files; startup replays a surviving valid journal. Corrupt journals stop startup rather than being silently discarded. In-process writes are serialized; concurrent API mutations are queued in the server. Cross-process locking and Windows crash/power-loss validation are not provided. Backup verification/restoration uses SHA-256 plus the transaction coordinator but lacks retention/scheduling and physical Windows testing.
