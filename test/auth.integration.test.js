@@ -70,6 +70,19 @@ test('first-run setup creates an Admin, session login is required, and logout in
     method: 'POST', headers: { Cookie: employeeCookie, 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: 'No CSRF', type: 'customer' })
   })).status, 403);
+  const permissionUpdate = await fetch(`${base}/api/users/${employeeSession.user.id}`, {
+    method: 'PUT',
+    headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken },
+    body: JSON.stringify({ username: 'staff-member', role: 'Employee', active: true, permissions: ['dashboard'] })
+  });
+  assert.equal(permissionUpdate.status, 200);
+  assert.equal((await fetch(`${base}/api/dashboard`, { headers: { Cookie: employeeCookie } })).status, 200);
+  const lastAdminDisable = await fetch(`${base}/api/users/${session.user.id}`, {
+    method: 'PUT',
+    headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken },
+    body: JSON.stringify({ active: false, role: 'Admin', permissions: [] })
+  });
+  assert.equal(lastAdminDisable.status, 409);
   assert.equal((await fetch(`${base}/api/parties`, {
     method: 'POST', headers: { Cookie: employeeCookie, 'Content-Type': 'application/json', 'X-CSRF-Token': employeeSession.csrfToken },
     body: JSON.stringify({ name: 'No permission', type: 'customer' })

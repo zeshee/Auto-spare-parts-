@@ -2,7 +2,7 @@
 
 The first-run setup creates the only initial Admin. Its credentials are stored as a scrypt password hash. Log out when leaving a shared device. There is no password-reset workflow or user deactivation/edit screen in this implementation.
 
-The current user screen can create Employee logins, but the UI does not expose permission selection. Server routes still enforce grouped permissions; newly created employees receive an empty permission list and Admin has all permissions. User profile editing, account activation, reset, and activity review remain incomplete.
+The User Management screen supports creating Admin/Employee users, assigning grouped Employee permissions, editing usernames/roles/status, and resetting passwords. The server prevents demoting or deactivating the last active Admin. Admin accounts always receive full permission through the server role check.
 
 Configure `SESSION_SECRET`, `HOST`, `PORT`, and `DATA_DIR` in the server process environment. Keep the session secret and JSON data directory private. `HOST=0.0.0.0` permits LAN binding but must not be used until HTTPS, host firewall rules, session storage, and other open security items are addressed.
 

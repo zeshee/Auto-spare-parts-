@@ -8,7 +8,7 @@ Create the required customer/supplier account first under Accounts. Sales also s
 
 ## Payments
 
-The Payments page records a customer receipt or supplier payment against an invoice. Select a party, an outstanding invoice, amount, and cash/bank method. Allocation cannot exceed the invoice balance. The current payment screen allocates one invoice per submission.
+The Payments page records a customer receipt or supplier payment against one or more outstanding invoices. Select a party, select one or more invoices, enter the total payment, and choose cash/bank. Allocation cannot exceed each invoice balance and the selected invoices must cover the amount.
 
 ## Journal and reports
 
@@ -16,4 +16,4 @@ The Journal page lists eligible follow-up entries and permits manual posting of 
 
 Returns support linked quantity-checked sales and purchase credits and sales refunds; supplier refunds and exchanges are not implemented. Admin users can create, verify, and restore local JSON backups in Settings. Restore replaces stored business collections, so review/confirm carefully. Host-PC printer routing is not implemented; browser printing uses the signed-in device.
 
-Invoice edit/void, full multi-invoice allocation UI, bank opening/transfer management, company logo upload, and complete ledger reconciliation remain incomplete. Do not manually edit JSON records.
+Invoice edit/void, bank opening/transfer management, company logo upload, and complete ledger reconciliation remain incomplete. Do not manually edit JSON records.

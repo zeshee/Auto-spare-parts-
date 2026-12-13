@@ -10,12 +10,27 @@
     ['users', 'User Management'], ['notifications', 'Notifications'], ['settings', 'Settings'],
     ['company-profile', 'Company Profile'], ['history', 'Transaction History']
   ];
+  const navPermission = {
+    dashboard: 'dashboard', 'sale-new': 'sales.add', sales: 'sales.view',
+    'purchase-new': 'purchases.add', purchases: 'purchases.view', accounts: 'accounts',
+    payments: 'payments', returns: 'returns', journal: 'sales.view', reports: 'reports',
+    users: 'users', notifications: 'notifications', settings: 'settings',
+    'company-profile': 'settings', history: 'history'
+  };
   let state = { user: null, csrf: null, page: 'dashboard', parties: [], sales: [], purchases: [] };
   const request = async (url, options = {}) => {
     const response = await fetch(url, {
       ...options, credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', ...(state.csrf ? { 'X-CSRF-Token': state.csrf } : {}), ...(options.headers || {}) }
     });
+    document.querySelectorAll('.statement').forEach(button => button.addEventListener('click', async () => {
+      try {
+        const statement = await getData(`/api/ledger/${button.dataset.id}`);
+        const target = document.querySelector('#ledger');
+        target.innerHTML = `<h2 style="margin-top:20px">${esc(statement.party.name)} · Running balance ${money(statement.currentBalance)}</h2>${table(statement.records, ['date', 'type', 'reference', 'debit', 'credit', 'balance'], ['Date', 'Entry', 'Reference', 'Debit', 'Credit', 'Balance'])}`;
+      } catch (error) { fail(error.message); }
+    }));
+    document.querySelectorAll('.receive').forEach(button => button.addEventListener('click', () => { state.page = 'payments'; render(); }));
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
     return data;
@@ -50,12 +65,21 @@
     });
   }
   const title = () => nav.find(item => item[0] === state.page)?.[1] || 'Dashboard';
+  const can = permission => state.user?.role === 'Admin' || state.user?.permissions?.includes(permission);
   function shell(content) {
     app.innerHTML = `<div class="shell"><aside class="sidebar"><div class="brand">MASHALLAH AUTO SPARE PARTS<span>BUSINESS MANAGEMENT</span></div>
-      <nav class="nav">${nav.filter(([key]) => key !== 'users' || state.user.role === 'Admin').map(([key, label]) => `<button data-page="${key}" class="${state.page === key ? 'active' : ''}">${label}</button>`).join('')}</nav>
+      <input id="global-search" type="search" placeholder="Search invoices, parties…" aria-label="Global search">
+      <nav class="nav">${nav.filter(([key]) => state.user.role === 'Admin' || state.user.permissions?.includes(navPermission[key])).map(([key, label]) => `<button data-page="${key}" class="${state.page === key ? 'active' : ''}">${label}</button>`).join('')}</nav>
       </aside><main class="main"><header class="topbar"><span class="user">${esc(state.user.username)} · ${esc(state.user.role)}</span><button class="secondary" id="logout">Log out</button></header>
       <section class="content"><h1>${esc(title())}</h1><p class="sub">Shared local business records · ${new Date().toLocaleString()}</p><div id="message"></div>${content}</section></main></div>`;
     app.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', () => { state.page = button.dataset.page; render(); }));
+    document.querySelector('#global-search').addEventListener('keydown', event => {
+      if (event.key === 'Enter' && event.currentTarget.value.trim().length >= 2) {
+        state.searchQuery = event.currentTarget.value.trim();
+        state.page = 'search';
+        render();
+      }
+    });
     document.querySelector('#logout').addEventListener('click', async () => {
       try { await request('/api/auth/logout', { method: 'POST', body: '{}' }); state.user = null; state.csrf = null; authScreen(false); }
       catch (error) { fail(error.message); }
@@ -65,7 +89,7 @@
   async function renderDashboard() {
     const data = await getData(`/api/dashboard?from=${encodeURIComponent(state.dashboardFrom || new Date().toISOString().slice(0, 10))}&to=${encodeURIComponent(state.dashboardTo || new Date().toISOString().slice(0, 10))}`);
     shell(`<section class="panel"><div class="fields"><div class="field"><label>From</label><input id="dashboard-from" type="date" value="${esc(state.dashboardFrom || new Date().toISOString().slice(0, 10))}"></div><div class="field"><label>To</label><input id="dashboard-to" type="date" value="${esc(state.dashboardTo || new Date().toISOString().slice(0, 10))}"></div></div></section>
-      <div class="actions"><button class="secondary" data-page="sale-new">New sale</button><button class="secondary" data-page="purchase-new">New purchase</button><button class="secondary" data-page="payments">Record payment</button></div>
+      <div class="actions">${can('sales.add') ? '<button class="secondary" data-page="sale-new">New sale</button>' : ''}${can('purchases.add') ? '<button class="secondary" data-page="purchase-new">New purchase</button>' : ''}${can('payments') ? '<button class="secondary" data-page="payments">Record payment</button>' : ''}</div>
       <div class="cards">${[['Total Sales', data.salesTotal], ['Total Purchases', data.purchasesTotal], ['Customer Receivables', data.receivables], ['Supplier Payables', data.payables], ['Cash balance', data.cash], ['Bank balance', data.bank], ["Today's Sales", data.todaySales], ['Pending Journal', data.journalPending]].map(([label, value]) => `<div class="card"><label>${label}</label><strong>${money(value)}</strong></div>`).join('')}</div>
       <section class="panel"><h2>Recent sales</h2>${table(data.recentSales, ['invoiceNumber', 'invoiceDate', 'partyName', 'total', 'remaining'], ['Invoice', 'Date', 'Customer', 'Total', 'Remaining'])}</section>
       <section class="panel"><h2>Recent purchases</h2>${table(data.recentPurchases, ['invoiceNumber', 'invoiceDate', 'partyName', 'total', 'remaining'], ['Invoice', 'Date', 'Supplier', 'Total', 'Remaining'])}</section>`);
@@ -111,11 +135,16 @@
       }));
       const body = { ...values, items };
       if (isSale && values.customerType === 'temporary') body.partyId = '';
+      const submit = form.querySelector('[type=submit]');
+      const idempotencyKey = form.dataset.idempotencyKey || (form.dataset.idempotencyKey = requestId());
+      submit.disabled = true;
       try {
-        const result = await request(`/api/${kind}`, { method: 'POST', headers: { 'Idempotency-Key': requestId() }, body: JSON.stringify(body) });
+        const result = await request(`/api/${kind}`, { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(body) });
+        delete form.dataset.idempotencyKey;
         notify(`Saved invoice ${result.invoiceNumber} · balance ${money(result.remaining)}`);
         form.reset(); state.page = isSale ? 'sales' : 'purchases'; render();
       } catch (error) { fail(error.message); }
+      finally { if (submit.isConnected) submit.disabled = false; }
     });
   }
   async function invoiceList(kind) {
@@ -127,7 +156,7 @@
   }
   async function accounts() {
     const parties = await getData('/api/parties');
-    shell(`<div class="actions"><button class="primary" id="add-party">Add party</button></div><section class="panel"><h2>Party accounts</h2>${table(parties, ['name', 'type', 'mobile', 'openingBalance', 'openingDirection', 'status'], ['Name', 'Type', 'Mobile', 'Opening', 'Direction', 'Status'])}<div id="ledger"></div></section>`);
+    shell(`<div class="actions"><button class="primary" id="add-party">Add party</button></div><section class="panel"><h2>Party accounts</h2>${parties.length ? `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Type</th><th>Mobile</th><th>Opening</th><th>Direction</th><th>Status</th><th>Actions</th></tr></thead><tbody>${parties.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.type)}</td><td>${esc(p.mobile)}</td><td>${money(p.openingBalance)}</td><td>${esc(p.openingDirection)}</td><td>${esc(p.status)}</td><td><button class="secondary statement" data-id="${esc(p.id)}">Statement</button> <button class="secondary receive" data-id="${esc(p.id)}">Payments</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No party accounts yet</div>'}<div id="ledger"></div></section>`);
     document.querySelector('#add-party').addEventListener('click', () => {
       const panel = document.querySelector('.panel');
       panel.insertAdjacentHTML('afterbegin', `<form id="party-form" class="fields" style="margin-bottom:20px">
@@ -144,7 +173,7 @@
     shell(`<section class="panel"><form id="payment-form"><div class="fields three">
       <div class="field"><label>Payment type</label><select name="direction"><option value="receipt">Receive from customer</option><option value="supplier-payment">Pay supplier</option></select></div>
       <div class="field"><label>Party</label><select name="partyId" required>${parties.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.type)})</option>`).join('')}</select></div>
-      <div class="field"><label>Invoice allocation</label><select name="invoiceId" required></select></div>
+      <div class="field"><label>Outstanding invoices (choose one or more)</label><select name="invoiceId" multiple size="4"></select></div>
       <div class="field"><label>Amount</label><input name="amount" type="number" min="0.01" step="0.01" required></div>
       <div class="field"><label>Method</label><select name="method"><option value="cash">Cash</option><option value="bank">Bank</option></select></div>
       <div class="field"><label>Reference</label><input name="reference"></div></div><div class="actions"><button class="primary">Record payment</button></div></form></section>
@@ -153,12 +182,25 @@
     const updateInvoices = () => {
       const direction = form.elements.direction.value, partyId = form.elements.partyId.value;
       const pool = direction === 'receipt' ? sales : purchases;
-      form.elements.invoiceId.innerHTML = pool.filter(i => i.partyId === partyId && i.remaining > 0 && !i.voidedAt).map(i => `<option value="${esc(i.id)}">${esc(i.invoiceNumber)} · due ${money(i.remaining)}</option>`).join('');
+      form.elements.invoiceId.innerHTML = pool.filter(i => i.partyId === partyId && i.remaining > 0 && !i.voidedAt).map(i => `<option value="${esc(i.id)}" data-remaining="${esc(i.remaining)}">${esc(i.invoiceNumber)} · due ${money(i.remaining)}</option>`).join('');
     };
     form.elements.direction.addEventListener('change', updateInvoices); form.elements.partyId.addEventListener('change', updateInvoices); updateInvoices();
     form.addEventListener('submit', async e => {
       e.preventDefault(); const values = Object.fromEntries(new FormData(form));
-      try { await request('/api/payments', { method: 'POST', headers: { 'Idempotency-Key': requestId() }, body: JSON.stringify({ ...values, allocations: [{ invoiceId: values.invoiceId, amount: values.amount }] }) }); state.page = 'payments'; render(); } catch (error) { fail(error.message); }
+      const requested = Number(values.amount);
+      let remaining = requested;
+      const allocations = [...form.elements.invoiceId.selectedOptions].map(option => {
+        const allocation = Math.min(remaining, Number(option.dataset.remaining));
+        remaining = Math.round((remaining - allocation + Number.EPSILON) * 100) / 100;
+        return { invoiceId: option.value, amount: allocation };
+      }).filter(allocation => allocation.amount > 0);
+      if (!allocations.length || remaining > 0) return fail('Select invoices covering the full payment amount.');
+      const submit = form.querySelector('[type=submit]');
+      const idempotencyKey = form.dataset.idempotencyKey || (form.dataset.idempotencyKey = requestId());
+      submit.disabled = true;
+      try { await request('/api/payments', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify({ ...values, allocations }) }); delete form.dataset.idempotencyKey; state.page = 'payments'; render(); }
+      catch (error) { fail(error.message); }
+      finally { if (submit.isConnected) submit.disabled = false; }
     });
     document.querySelectorAll('.reverse-payment').forEach(button => button.addEventListener('click', async () => {
       const reason = prompt('Reason for reversing this payment:');
@@ -206,20 +248,25 @@
       e.preventDefault();
       const values = Object.fromEntries(new FormData(form));
       const rate = itemSelect.selectedOptions[0]?.dataset.rate;
+      const submit = form.querySelector('[type=submit]');
+      const idempotencyKey = form.dataset.idempotencyKey || (form.dataset.idempotencyKey = requestId());
+      submit.disabled = true;
       try {
         await request('/api/returns', {
-          method: 'POST', headers: { 'Idempotency-Key': requestId() },
+          method: 'POST', headers: { 'Idempotency-Key': idempotencyKey },
           body: JSON.stringify({ ...values, items: [{ name: values.itemName, quantity: values.quantity, rate }] })
         });
-        document.querySelectorAll('.reverse-return').forEach(button => button.addEventListener('click', async () => {
-          const reason = prompt('Reason for reversing this return:');
-          if (!reason) return;
-          try { await request(`/api/returns/${button.dataset.id}/reverse`, { method: 'POST', body: JSON.stringify({ reason }) }); render(); }
-          catch (error) { fail(error.message); }
-        }));
+        delete form.dataset.idempotencyKey;
         render();
       } catch (error) { fail(error.message); }
+      finally { if (submit.isConnected) submit.disabled = false; }
     });
+    document.querySelectorAll('.reverse-return').forEach(button => button.addEventListener('click', async () => {
+      const reason = prompt('Reason for reversing this return:');
+      if (!reason) return;
+      try { await request(`/api/returns/${button.dataset.id}/reverse`, { method: 'POST', body: JSON.stringify({ reason }) }); render(); }
+      catch (error) { fail(error.message); }
+    }));
   }
   async function reports() {
     shell(`<section class="panel"><div class="fields"><div class="field"><label>Report</label><select id="report-type"><option value="sales">Sales</option><option value="purchases">Purchases</option><option value="receivables">Receivables</option><option value="payables">Payables</option><option value="payments">Payments</option><option value="cashbook">Cash Book</option><option value="history">Transaction History</option><option value="returns">Returns</option><option value="journal">Digital Journal</option></select></div><div class="field"><label>From</label><input id="from" type="date"></div><div class="field"><label>To</label><input id="to" type="date"></div></div><div class="actions"><button class="primary" id="load">Run report</button></div><div id="report"></div></section>`);
@@ -277,12 +324,44 @@
   }
   async function simpleList(url, columns, labels) { const rows = await getData(url); shell(`<section class="panel">${table(rows, columns, labels)}</section>`); }
   async function users() {
-    const users = await getData('/api/users');
-    shell(`<div class="actions"><button class="primary" id="new-user">Create employee</button></div><section class="panel">${table(users, ['username', 'role', 'active'], ['Username', 'Role', 'Active'])}</section>`);
-    document.querySelector('#new-user').addEventListener('click', () => {
-      document.querySelector('.panel').insertAdjacentHTML('afterbegin', `<form id="user-form" class="fields"><div class="field"><label>Username</label><input name="username" required></div><div class="field"><label>Initial password (12+ characters)</label><input name="password" type="password" minlength="12" required></div><button class="primary">Create</button></form>`);
-      document.querySelector('#user-form').addEventListener('submit', async e => { e.preventDefault(); try { await request('/api/users', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.currentTarget))) }); render(); } catch (error) { fail(error.message); } });
+    const [usersList, permissions] = await Promise.all([getData('/api/users'), getData('/api/permissions')]);
+    shell(`<section class="panel"><h2>Create user</h2><form id="user-form" class="fields">
+      <div class="field"><label>Username</label><input name="username" required minlength="3"></div>
+      <div class="field"><label>Initial password (12+ characters)</label><input name="password" type="password" minlength="12" required></div>
+      <div class="field"><label>Role</label><select name="role"><option>Employee</option><option>Admin</option></select></div>
+      <fieldset class="permissions"><legend>Employee permissions</legend>${permissions.map(permission => `<label><input type="checkbox" name="permissions" value="${esc(permission)}"> ${esc(permission)}</label>`).join('')}</fieldset>
+      <button class="primary">Create user</button></form></section>
+      <section class="panel"><h2>Users</h2>${usersList.length ? `<div class="table-wrap"><table><thead><tr><th>Username</th><th>Role</th><th>Active</th><th>Actions</th></tr></thead><tbody>${usersList.map(user => `<tr><td>${esc(user.username)}</td><td>${esc(user.role)}</td><td>${user.active ? 'Yes' : 'No'}</td><td><button class="secondary manage-user" data-id="${esc(user.id)}">Manage</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No users</div>'}<div id="user-editor"></div></section>`);
+    const permissionInputs = () => [...document.querySelectorAll('#user-form [name=permissions]:checked')].map(input => input.value);
+    document.querySelector('#user-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const values = Object.fromEntries(new FormData(e.currentTarget));
+      try {
+        await request('/api/users', { method: 'POST', body: JSON.stringify({ ...values, permissions: permissionInputs() }) });
+        render();
+      } catch (error) { fail(error.message); }
     });
+    document.querySelectorAll('.manage-user').forEach(button => button.addEventListener('click', () => {
+      const user = usersList.find(item => item.id === button.dataset.id);
+      document.querySelector('#user-editor').innerHTML = `<form id="user-edit" class="fields">
+        <h2>${esc(user.username)} · Manage</h2><input type="hidden" name="id" value="${esc(user.id)}">
+        <div class="field"><label>Username</label><input name="username" value="${esc(user.username)}" required></div>
+        <div class="field"><label>Role</label><select name="role"><option ${user.role === 'Employee' ? 'selected' : ''}>Employee</option><option ${user.role === 'Admin' ? 'selected' : ''}>Admin</option></select></div>
+        <div class="field"><label>Status</label><select name="active"><option value="true" ${user.active ? 'selected' : ''}>Active</option><option value="false" ${!user.active ? 'selected' : ''}>Inactive</option></select></div>
+        <div class="field"><label>Reset password (leave blank to keep current)</label><input name="password" type="password" minlength="12"></div>
+        <fieldset class="permissions"><legend>Permissions (Admin always has full access)</legend>${permissions.map(permission => `<label><input type="checkbox" name="permissions" value="${esc(permission)}" ${user.permissions.includes(permission) ? 'checked' : ''}> ${esc(permission)}</label>`).join('')}</fieldset>
+        <button class="primary">Save user</button></form>`;
+      const edit = document.querySelector('#user-edit');
+      edit.addEventListener('submit', async e => {
+        e.preventDefault();
+        const values = Object.fromEntries(new FormData(edit));
+        const permissionsSet = [...edit.querySelectorAll('[name=permissions]:checked')].map(input => input.value);
+        const payload = { username: values.username, role: values.role, active: values.active === 'true', permissions: permissionsSet };
+        if (values.password) payload.password = values.password;
+        try { await request(`/api/users/${encodeURIComponent(values.id)}`, { method: 'PUT', body: JSON.stringify(payload) }); render(); }
+        catch (error) { fail(error.message); }
+      });
+    }));
   }
   async function render() {
     if (!state.user) return;
@@ -299,6 +378,10 @@
       if (state.page === 'settings') return await settings();
       if (state.page === 'company-profile') return await companyProfile();
       if (state.page === 'history') return await simpleList('/api/history', ['timestamp', 'username', 'action', 'entityType', 'entityId'], ['Time', 'User', 'Action', 'Type', 'ID']);
+      if (state.page === 'search') {
+        const results = await getData(`/api/search?q=${encodeURIComponent(state.searchQuery || '')}`);
+        return shell(`<section class="panel"><h2>Search results for “${esc(state.searchQuery)}”</h2>${table(results, ['type', 'label', 'detail'], ['Record type', 'Reference / party', 'Date / detail'])}</section>`);
+      }
       if (state.page === 'notifications') {
         const rows = await getData('/api/notifications');
         shell(`<section class="panel">${rows.length ? `<div class="table-wrap"><table><thead><tr><th>Created</th><th>Notification</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows.map(row => `<tr><td>${esc(row.createdAt)}</td><td>${esc(row.message)}</td><td>${row.read ? 'Read' : 'Unread'}</td><td>${row.read ? '' : `<button class="secondary mark-read" data-id="${esc(row.id)}">Mark read</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No notifications</div>'}</section>`);

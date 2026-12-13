@@ -251,6 +251,35 @@ function partyStatement(store, party, asOf) {
   return { party, records: dated, currentBalance: running, receivable: party.type === 'customer' || party.type === 'both' ? Math.max(running, 0) : 0, payable: party.type === 'supplier' || party.type === 'both' ? Math.max(-running, 0) : 0 };
 }
 
+async function processJournal(store, now = Date.now()) {
+  const settings = store.read('settings')[0] || {};
+  const journal = store.read('journal');
+  const sales = store.read('sales');
+  const parties = store.read('parties');
+  const audit = store.read('audit');
+  const notifications = store.read('notifications');
+  let changed = false;
+  const next = journal.map(entry => {
+    const invoice = sales.find(item => item.id === entry.invoiceId);
+    if (!invoice || entry.status !== 'pending') return entry;
+    const party = parties.find(item => item.id === entry.partyId);
+    if (party && party.permanent === false && Date.parse(entry.dueAt) <= now && !notifications.some(item => item.entityId === invoice.id && item.type === 'temporary-overdue')) {
+      notifications.push({ id: id(), type: 'temporary-overdue', entityId: invoice.id, message: `Temporary customer invoice ${invoice.invoiceNumber} remains unpaid`, createdAt: new Date(now).toISOString(), read: false });
+      changed = true;
+    }
+    if (settings.autoLedgerPosting !== false && party?.permanent && Date.parse(entry.dueAt) <= now) {
+      changed = true;
+      return { ...entry, status: 'posted', postedAt: new Date(now).toISOString(), postedBy: 'scheduler' };
+    }
+    return entry;
+  });
+  if (!changed) return false;
+  const postingEvents = next.filter((entry, index) => entry.status === 'posted' && journal[index].status !== 'posted')
+    .map(entry => ({ id: id(), timestamp: new Date(now).toISOString(), userId: 'system', username: 'scheduler', action: 'journal.ledger-posted', entityType: 'sale', entityId: entry.invoiceId, reason: 'Automatic idempotent workflow transition' }));
+  await store.transaction({ journal: next, notifications, audit: [...audit, ...postingEvents] });
+  return true;
+}
+
 function createReturnLocked(store, body, user, idempotencyKey) {
   if (!idempotencyKey || idempotencyKey.length > 100) throw Object.assign(new Error('Idempotency-Key is required'), { status: 400 });
   const previous = store.read('returns').find(item => item.idempotencyKey === idempotencyKey);
@@ -429,4 +458,4 @@ const createReturn = (...args) => args[0].exclusive(() => createReturnLocked(...
 const reversePayment = (...args) => args[0].exclusive(() => reversePaymentLocked(...args));
 const reverseReturn = (...args) => args[0].exclusive(() => reverseReturnLocked(...args));
 
-module.exports = { amount, itemize, createInvoice, createParty, postPayment, createReturn, reversePayment, reverseReturn, calculateBalances, partyStatement, outstanding, event, id, money, sum };
+module.exports = { amount, itemize, createInvoice, createParty, postPayment, createReturn, reversePayment, reverseReturn, calculateBalances, partyStatement, processJournal, outstanding, event, id, money, sum };

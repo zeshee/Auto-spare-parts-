@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { JsonStore } = require('../src/storage/json-store');
-const { createParty, createInvoice, postPayment, createReturn, reverseReturn, reversePayment, calculateBalances } = require('../src/services/accounting');
+const { createParty, createInvoice, postPayment, createReturn, reverseReturn, reversePayment, calculateBalances, processJournal } = require('../src/services/accounting');
 const { createBackup, inspectBackup, restoreBackup, listBackups } = require('../src/services/backup');
 const { JsonSessionStore } = require('../src/storage/session-store');
 
@@ -183,6 +183,51 @@ test('party balances and dashboard totals honor opening direction and as-of date
   assert.equal(accountingPartyBalance(store, customer, asOf), 125);
   assert.equal(accountingPartyBalance(store, customer), 85);
   assert.equal(calculateBalances(store, asOf).receivables, 125);
+});
+
+test('multi-invoice allocations and supplier purchase credits reconcile balances', async t => {
+  const store = await fixture(t);
+  const customer = await createParty(store, { name: 'Multi allocation customer', type: 'customer' }, admin);
+  const first = await createInvoice(store, 'sales', { partyId: customer.id, items: [{ name: 'A', quantity: 1, rate: 30 }] }, admin, 'multi-sale-a');
+  const second = await createInvoice(store, 'sales', { partyId: customer.id, items: [{ name: 'B', quantity: 1, rate: 40 }] }, admin, 'multi-sale-b');
+  await postPayment(store, {
+    direction: 'receipt', partyId: customer.id, amount: 50,
+    allocations: [{ invoiceId: first.id, amount: 30 }, { invoiceId: second.id, amount: 20 }]
+  }, admin, 'multi-payment');
+  assert.equal(calculateBalances(store).receivables, 20);
+  const supplier = await createParty(store, { name: 'Purchase return supplier', type: 'supplier' }, admin);
+  const purchase = await createInvoice(store, 'purchases', { partyId: supplier.id, items: [{ name: 'Part', quantity: 2, rate: 25 }] }, admin, 'purchase-return-base');
+  await createReturn(store, {
+    kind: 'purchase-return', invoiceId: purchase.id, reason: 'Damaged supply',
+    disposition: 'credit', items: [{ name: 'Part', quantity: 1, rate: 25 }]
+  }, admin, 'purchase-return-credit');
+  assert.equal(calculateBalances(store).payables, 25);
+});
+
+test('Digital Journal respects auto-post setting, recovers due work, and avoids duplicate notices', async t => {
+  const store = await fixture(t);
+  const permanent = await createParty(store, { name: 'Journal account', type: 'customer' }, admin);
+  const temporary = await createInvoice(store, 'sales', {
+    customerType: 'temporary', customerName: 'Overdue walk-in',
+    items: [{ name: 'Item', quantity: 1, rate: 15 }]
+  }, admin, 'journal-temporary');
+  const permanentSale = await createInvoice(store, 'sales', {
+    partyId: permanent.id, items: [{ name: 'Item', quantity: 1, rate: 20 }]
+  }, admin, 'journal-permanent');
+  await store.transaction({
+    settings: [{ id: 'general', autoLedgerPosting: false, postingDelayHours: 24 }],
+    journal: store.read('journal').map(entry => ({ ...entry, dueAt: new Date(Date.now() - 1000).toISOString() }))
+  });
+  await processJournal(store);
+  assert.equal(store.read('journal').find(entry => entry.invoiceId === permanentSale.id).status, 'pending');
+  assert.equal(store.read('notifications').filter(entry => entry.entityId === temporary.id).length, 1);
+  await store.transaction({ settings: [{ id: 'general', autoLedgerPosting: true, postingDelayHours: 24 }] });
+  await processJournal(store);
+  assert.equal(store.read('journal').find(entry => entry.invoiceId === permanentSale.id).status, 'posted');
+  assert.equal(store.read('journal').find(entry => entry.invoiceId === temporary.id).status, 'pending');
+  await processJournal(store);
+  assert.equal(store.read('notifications').filter(entry => entry.entityId === temporary.id).length, 1);
+  assert.equal(calculateBalances(store).receivables, 35);
 });
 
 function accountingPartyBalance(store, party, asOf) {

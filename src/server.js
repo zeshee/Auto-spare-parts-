@@ -142,6 +142,23 @@ app.get('/api/session', (req, res) => {
 });
 
 app.use('/api', auth, csrf);
+app.get('/api/search', (req, res) => {
+  const query = String(req.query.q || '').trim().toLowerCase();
+  if (query.length < 2) return res.json([]);
+  const results = [];
+  const add = (permission, type, collection, match) => {
+    if (!userHas(req.user, permission)) return;
+    for (const record of store.read(collection)) {
+      if (match(record).toLowerCase().includes(query)) {
+        results.push({ type, id: record.id, label: record.invoiceNumber || record.name || record.partyName, detail: record.invoiceDate || record.mobile || record.status || '' });
+      }
+    }
+  };
+  add('sales.view', 'Sale invoice', 'sales', item => `${item.invoiceNumber} ${item.partyName}`);
+  add('purchases.view', 'Purchase invoice', 'purchases', item => `${item.invoiceNumber} ${item.partyName}`);
+  add('accounts', 'Party', 'parties', item => `${item.name} ${item.mobile || ''}`);
+  res.json(results.slice(0, 50));
+});
 app.get('/api/dashboard', permit('dashboard'), (req, res) => {
   const from = req.query.from ? new Date(`${req.query.from}T00:00:00.000Z`) : new Date(new Date().toISOString().slice(0, 10));
   const to = req.query.to ? new Date(`${req.query.to}T23:59:59.999Z`) : new Date();
@@ -273,17 +290,53 @@ app.get('/api/reports/:type', permit('reports'), (req, res) => {
   if (req.query.to) rows = rows.filter(row => (row.invoiceDate || row.date || row.timestamp || '').slice(0, 10) <= req.query.to);
   res.json(rows);
 });
-app.get('/api/users', permit('users'), (_req, res) => res.json(store.read('users').map(userView)));
+app.get('/api/users', permit('users'), adminOnly, (_req, res) => res.json(store.read('users').map(userView)));
+app.get('/api/permissions', permit('users'), adminOnly, (_req, res) => res.json(allPermissions));
 app.post('/api/users', permit('users'), adminOnly, async (req, res, next) => {
   try {
     const username = String(req.body.username || '').trim(), password = String(req.body.password || '');
     if (!/^[a-zA-Z0-9._-]{3,40}$/.test(username) || password.length < 12 || store.read('users').some(u => u.username.toLowerCase() === username.toLowerCase())) {
       return res.status(400).json({ error: 'Provide a unique username and password of at least 12 characters' });
     }
-    const permissions = Array.isArray(req.body.permissions) ? req.body.permissions.filter(p => allPermissions.includes(p)) : [];
-    const user = { id: crypto.randomUUID(), username, passwordHash: hashPassword(password), role: 'Employee', permissions, active: true, createdAt: new Date().toISOString() };
+    const role = req.body.role === 'Admin' ? 'Admin' : 'Employee';
+    const permissions = role === 'Admin' ? allPermissions : Array.isArray(req.body.permissions) ? [...new Set(req.body.permissions.filter(p => allPermissions.includes(p)))] : [];
+    const user = { id: crypto.randomUUID(), username, passwordHash: hashPassword(password), role, permissions, active: true, createdAt: new Date().toISOString() };
     await store.transaction({ users: [...store.read('users'), user], audit: [...store.read('audit'), accounting.event(req.user, 'user.created', 'user', user.id, { newValues: userView(user) })] });
     res.status(201).json(userView(user));
+  } catch (e) { next(e); }
+});
+app.put('/api/users/:id', permit('users'), adminOnly, async (req, res, next) => {
+  try {
+    const users = store.read('users');
+    const target = users.find(user => user.id === req.params.id);
+    if (!target) return res.status(404).json({ error: 'User not found' });
+    const username = req.body.username === undefined ? target.username : String(req.body.username).trim();
+    if (!/^[a-zA-Z0-9._-]{3,40}$/.test(username) || users.some(user => user.id !== target.id && user.username.toLowerCase() === username.toLowerCase())) {
+      return res.status(400).json({ error: 'Username must be unique and 3–40 characters' });
+    }
+    const role = req.body.role === undefined ? target.role : req.body.role;
+    if (!['Admin', 'Employee'].includes(role)) return res.status(400).json({ error: 'Role must be Admin or Employee' });
+    const active = req.body.active === undefined ? target.active : req.body.active;
+    if (typeof active !== 'boolean') return res.status(400).json({ error: 'Active must be a boolean' });
+    if ((!active || role !== 'Admin') && target.role === 'Admin' && users.filter(user => user.role === 'Admin' && user.active).length <= 1) {
+      return res.status(409).json({ error: 'Cannot deactivate or demote the last active administrator' });
+    }
+    if (req.body.password !== undefined && String(req.body.password).length < 12) {
+      return res.status(400).json({ error: 'Reset password must contain at least 12 characters' });
+    }
+    const permissions = req.body.permissions === undefined ? target.permissions : Array.isArray(req.body.permissions)
+      ? [...new Set(req.body.permissions.filter(permission => allPermissions.includes(permission)))] : null;
+    if (!permissions) return res.status(400).json({ error: 'Permissions must be an array' });
+    const updated = {
+      ...target, username, role, active, permissions,
+      ...(req.body.password !== undefined ? { passwordHash: hashPassword(String(req.body.password)), passwordChangedAt: new Date().toISOString() } : {})
+    };
+    const auditPrevious = userView(target), auditNext = userView(updated);
+    await store.transaction({
+      users: users.map(user => user.id === target.id ? updated : user),
+      audit: [...store.read('audit'), accounting.event(req.user, 'user.updated', 'user', target.id, { previousValues: auditPrevious, newValues: auditNext })]
+    });
+    res.json(userView(updated));
   } catch (e) { next(e); }
 });
 
@@ -292,33 +345,7 @@ app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 app.use(errorHandler);
 
 async function runScheduler() {
-  const settings = store.read('settings')[0] || {};
-  const now = Date.now();
-  const journal = store.read('journal');
-  const sales = store.read('sales');
-  const parties = store.read('parties');
-  const audit = store.read('audit');
-  const notifications = store.read('notifications');
-  let changed = false;
-  const next = journal.map(entry => {
-    const invoice = sales.find(item => item.id === entry.invoiceId);
-    if (!invoice || entry.status !== 'pending') return entry;
-    const party = parties.find(p => p.id === entry.partyId);
-    if (party && party.permanent === false && Date.parse(entry.dueAt) <= now && !notifications.some(n => n.entityId === invoice.id && n.type === 'temporary-overdue')) {
-      notifications.push({ id: crypto.randomUUID(), type: 'temporary-overdue', entityId: invoice.id, message: `Temporary customer invoice ${invoice.invoiceNumber} remains unpaid`, createdAt: new Date().toISOString(), read: false });
-      changed = true;
-    }
-    if (settings.autoLedgerPosting !== false && party?.permanent && Date.parse(entry.dueAt) <= now) {
-      changed = true;
-      return { ...entry, status: 'posted', postedAt: new Date().toISOString(), postedBy: 'scheduler' };
-    }
-    return entry;
-  });
-  if (changed) {
-    const events = next.filter((entry, index) => entry.status === 'posted' && journal[index].status !== 'posted')
-      .map(entry => ({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), userId: 'system', username: 'scheduler', action: 'journal.ledger-posted', entityType: 'sale', entityId: entry.invoiceId, reason: 'Automatic idempotent workflow transition' }));
-    await store.transaction({ journal: next, notifications, audit: [...audit, ...events] });
-  }
+  await accounting.processJournal(store);
 }
 
 async function start() {

@@ -2,7 +2,7 @@
 
 ## Automated tests
 
-Latest executed command: `npm run check` — **11 passed, 0 failed, 0 skipped**. Coverage includes WAL replay, invoices/payments, allocation validation, temporary customers, concurrent idempotency, sales return/return reversal, refund/payment reversal, backup checksum/restore, JSON session persistence/expiry, as-of ledger balances, and isolated HTTP Admin setup/login/logout, generated secret/session-file creation, and Employee permission/CSRF denial.
+Latest executed command: `npm run check` — **13 passed, 0 failed, 0 skipped**. Coverage includes WAL replay, invoices/payments, multi-invoice allocation, temporary customers, concurrent idempotency, sales/purchase credit returns, sales return reversal, refund/payment reversal, backup checksum/restore, JSON session persistence/expiry, configurable as-of ledger balances, Journal auto-post setting/due processing/notification idempotency, and isolated HTTP Admin setup/login/logout with generated-secret/session-file creation and Employee permission/CSRF enforcement plus Admin permission updates.
 
 Also executed: `node --check public/app.js` and `git diff --check`, both successful. The tests do not establish complete accounting reconciliation, Windows compatibility, browser visual quality, cross-process concurrency, physical LAN security, printer operation, scheduler restart behavior, or power-loss durability.
 
