@@ -62,6 +62,24 @@ test('first-run setup creates an Admin, session login is required, and logout in
   const printers = await fetch(`${base}/api/printers`, { headers: { Cookie: cookie } });
   assert.equal(printers.status, 200);
   assert.equal(Array.isArray((await printers.json()).printers), true);
+  const printerTest = await fetch(`${base}/api/printers/test`, {
+    method: 'POST',
+    headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken },
+    body: JSON.stringify({ printerName: '' })
+  });
+  assert.equal(printerTest.status, 400);
+  const invalidPrintInvoice = await fetch(`${base}/api/sales/invalid!invoice/print`, {
+    method: 'POST',
+    headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken },
+    body: '{}'
+  });
+  assert.equal(invalidPrintInvoice.status, 400);
+  const missingPrintInvoice = await fetch(`${base}/api/sales/missing-invoice-id/print`, {
+    method: 'POST',
+    headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken },
+    body: '{}'
+  });
+  assert.equal(missingPrintInvoice.status, 404);
   const invalidPostingDelay = await fetch(`${base}/api/settings`, {
     method: 'PUT',
     headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken },
