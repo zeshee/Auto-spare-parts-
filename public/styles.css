@@ -59,10 +59,10 @@ th { color: var(--muted); font-size: 12px; font-weight: 650; }
 .item-row { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 8px; margin: 9px 0; align-items: center; }
 .mobile-menu { display: none; }
 @media (max-width: 900px) {
-  .shell { grid-template-columns: 1fr; }
-  .sidebar { padding: 12px; }
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { min-width: 0; padding: 12px; }
   .brand { padding: 5px 8px 10px; }
-  .nav { display: flex; overflow: auto; }
+  .nav { display: flex; min-width: 0; max-width: 100%; overflow: auto; }
   .nav button { white-space: nowrap; }
   .content { padding: 20px 14px; }
   .topbar { height: 55px; padding: 0 15px; }
