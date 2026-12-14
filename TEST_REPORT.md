@@ -11,7 +11,7 @@ Automated coverage includes JSON coordinated writes/WAL recovery, account openin
 
 Tests use synthetic records in isolated temporary directories. A Playwright browser check at 390, 768, and 1366 px verified that the document no longer overflows the viewport. The PowerShell print adapter is tested through a mock only. No physical Windows 10/11 startup, USB printer, Windows spooler, Windows file replacement/power loss, LAN multi-device setup, firewall, TLS, or production restore was tested. Full visual/responsive acceptance and real-device testing remain outstanding; every permission group now has representative route checks, but exhaustive route-by-role coverage and a production threat review remain.
 
-A local Playwright smoke check created a synthetic first Admin and rendered Dashboard, Reports, Add Sale, and Settings. It exposed inline-style CSP violations on operational screens; these were replaced with stylesheet classes, and the affected screens then loaded without new console errors. CSV/Excel XML browser downloads remain unautomated.
+A local Playwright smoke check created a synthetic first Admin and sale, rendered Dashboard, Reports, Add Sale, and Settings, downloaded the Sales CSV and Excel XML, and invoked the Print/Save PDF action with the print dialog stubbed. The CSV contained the synthetic sale and the downloaded XML parsed as well-formed. The check exposed inline-style CSP violations on operational screens; these were replaced with stylesheet classes, and affected screens then loaded without new console errors. These browser actions are manual smoke coverage, not an automated browser test suite; actual PDF output remains untested.
 
 Run:
 
