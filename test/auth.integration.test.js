@@ -246,6 +246,16 @@ test('first-run setup creates an Admin, session login is required, and logout in
     assert.equal(invoiceResponse.status, 201);
     if (key === 'ledger-within') assert.match((await invoiceResponse.json()).invoiceNumber, /^SYN-/);
   }
+  const dashboardRange = await fetch(`${base}/api/dashboard?from=2026-01-15&to=2026-01-31`, {
+    headers: { Cookie: cookie }
+  }).then(response => response.json());
+  assert.equal(dashboardRange.salesTotal, 50);
+  assert.equal(dashboardRange.receivables, 150);
+  const salesReport = await fetch(`${base}/api/reports/sales?from=2026-01-15&to=2026-01-31`, {
+    headers: { Cookie: cookie }
+  }).then(response => response.json());
+  assert.equal(salesReport.length, 1);
+  assert.equal(salesReport[0].invoiceDate, '2026-01-20');
   const partyLedger = await fetch(`${base}/api/ledger/${party.id}?from=2026-01-15&to=2026-01-31`, {
     headers: { Cookie: cookie }
   });
