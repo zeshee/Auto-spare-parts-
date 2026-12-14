@@ -41,6 +41,7 @@ test('JSON transaction persists coordinated collections and recovers a prepared 
 test('sales, partial receipts, idempotency, and balances remain consistent', async t => {
   const store = await fixture(t);
   const customer = await createParty(store, { name: 'A. Customer', type: 'customer' }, admin);
+  assert.equal(store.read('notifications').filter(item => item.entityId === customer.id && item.type === 'party-created').length, 1);
   const invoice = await createInvoice(store, 'sales', {
     partyId: customer.id, items: [{ name: 'Brake pad', quantity: 2, rate: 25 }],
     paidAmount: 10, paymentMethod: 'cash'
@@ -62,7 +63,7 @@ test('sales, partial receipts, idempotency, and balances remain consistent', asy
   assert.deepEqual(calculateBalances(store), { receivables: 25, payables: 0, cash: 10, bank: 15 });
   assert.equal(store.read('notifications').filter(item => item.entityId === invoice.id).length, 1);
   assert.equal(store.read('notifications').filter(item => item.entityId === payment.id).length, 1);
-  assert.equal(store.read('notifications').filter(item => !item.read).length, 2);
+  assert.equal(store.read('notifications').filter(item => !item.read).length, 3);
 });
 
 test('invoice validation rejects excess payment and payment over-allocation', async t => {
@@ -593,6 +594,7 @@ test('unpaid sales and purchases can be edited or cancelled with balanced audit 
     items: [{ name: 'Part', quantity: 2, rate: 15 }], discount: 5, invoiceDate: sale.invoiceDate
   }, admin);
   assert.equal(updatedSale.total, 25);
+  assert.equal(store.read('notifications').filter(item => item.entityId === sale.id && item.type === 'sale-updated').length, 1);
   assert.equal(partyStatement(store, customer).receivable, 25);
   const purchase = await createInvoice(store, 'purchases', {
     partyId: supplier.id, items: [{ name: 'Supply', quantity: 1, rate: 30 }]
@@ -604,6 +606,7 @@ test('unpaid sales and purchases can be edited or cancelled with balanced audit 
   assert.equal(partyStatement(store, supplier).payable, 40);
   await voidInvoice(store, 'sales', sale.id, 'Duplicate entry', admin);
   await voidInvoice(store, 'purchases', purchase.id, 'Duplicate entry', admin);
+  assert.equal(store.read('notifications').filter(item => item.entityId === sale.id && item.type === 'sale-voided').length, 1);
   assert.equal(partyStatement(store, customer).receivable, 0);
   assert.equal(partyStatement(store, supplier).payable, 0);
   assert.equal(trialBalance(store).balanced, true);
@@ -618,6 +621,8 @@ test('expense payments are idempotent and reversals restore cash and profit', as
   const store = await fixture(t);
   await operations.ensureDefaultExpenseCategories(store);
   const category = store.read('expenseCategories').find(item => item.id === 'expense-utilities');
+  const addedCategory = await operations.createExpenseCategory(store, { name: 'Synthetic testing category' }, admin);
+  assert.equal(store.read('notifications').filter(item => item.entityId === addedCategory.id && item.type === 'expense-category-created').length, 1);
   const expense = await operations.createExpense(store, {
     categoryId: category.id, description: 'Synthetic electricity bill', amount: 12.5, method: 'cash'
   }, admin, 'expense-key');
@@ -643,6 +648,9 @@ test('salary advances and salary payments post to cash and payroll ledgers with 
   const employee = await operations.createEmployee(store, {
     name: 'Synthetic Employee', employeeNumber: 'TEST-001', monthlySalary: 50
   }, admin);
+  assert.equal(store.read('notifications').filter(item => item.entityId === employee.id && item.type === 'employee-created').length, 1);
+  await operations.updateEmployee(store, employee.id, { name: 'Synthetic Employee Updated', active: true }, admin);
+  assert.equal(store.read('notifications').filter(item => item.entityId === employee.id && item.type === 'employee-updated').length, 1);
   const advance = await operations.createPayrollRecord(store, {
     kind: 'salary-advance', employeeId: employee.id, amount: 20, method: 'cash'
   }, admin, 'advance-key');

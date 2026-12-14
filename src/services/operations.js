@@ -30,6 +30,9 @@ async function createExpenseCategoryLocked(store, body, user) {
   const category = { id: id(), name, active: true, createdAt: new Date().toISOString(), createdBy: user.id };
   await store.transaction({
     expenseCategories: [...categories, category],
+    notifications: [...store.read('notifications'), accounting.notification(
+      'expense-category-created', category.id, `Expense category created: ${name}`, category.createdAt
+    )],
     audit: [...store.read('audit'), event(user, 'expense-category.created', 'expense-category', category.id, { newValues: category })]
   });
   return category;
@@ -111,6 +114,9 @@ async function createEmployeeLocked(store, body, user) {
   };
   await store.transaction({
     employees: [...store.read('employees'), employee],
+    notifications: [...store.read('notifications'), accounting.notification(
+      'employee-created', employee.id, `Employee record created: ${name}`, employee.createdAt
+    )],
     audit: [...store.read('audit'), event(user, 'employee.created', 'employee', employee.id, { newValues: employee })]
   });
   return employee;
@@ -134,6 +140,9 @@ async function updateEmployeeLocked(store, employeeId, body, user) {
   };
   await store.transaction({
     employees: employees.map(employee => employee.id === current.id ? updated : employee),
+    notifications: [...store.read('notifications'), accounting.notification(
+      'employee-updated', updated.id, `Employee record updated: ${updated.name}`, updated.updatedAt
+    )],
     audit: [...store.read('audit'), event(user, 'employee.updated', 'employee', employeeId, { previousValues: current, newValues: updated })]
   });
   return updated;

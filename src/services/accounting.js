@@ -602,6 +602,11 @@ async function editInvoiceLocked(store, type, invoiceId, body, user) {
       reversedAccountingEntry(store, `${type}.invoice`, invoice.id, user, now, 'Invoice edit reversal'),
       invoicePosting(updated, user)
     ],
+    notifications: [...store.read('notifications'), notification(
+      `${type.slice(0, -1)}-updated`, invoice.id,
+      `${type === 'sales' ? 'Sales' : 'Purchase'} invoice ${invoice.invoiceNumber} updated`,
+      updated.updatedAt
+    )],
     audit: [...store.read('audit'), event(user, `${type.slice(0, -1)}.updated`, type, invoice.id, { previousValues: invoice, newValues: updated })]
   };
   if (type === 'sales') {
@@ -633,6 +638,11 @@ async function voidInvoiceLocked(store, type, invoiceId, reason, user) {
   const changes = {
     [type]: invoices.map(record => record.id === invoice.id ? updated : record),
     accountingEntries: [...store.read('accountingEntries'), reversedAccountingEntry(store, `${type}.invoice`, invoice.id, user, now, `Invoice cancellation: ${reasonText}`)],
+    notifications: [...store.read('notifications'), notification(
+      `${type.slice(0, -1)}-voided`, invoice.id,
+      `${type === 'sales' ? 'Sales' : 'Purchase'} invoice ${invoice.invoiceNumber} cancelled: ${reasonText}`,
+      now
+    )],
     audit: [...store.read('audit'), event(user, `${type.slice(0, -1)}.voided`, type, invoice.id, { reason: reasonText, previousValues: invoice, newValues: updated })]
   };
   if (type === 'sales') {
@@ -672,6 +682,10 @@ function createPartyLocked(store, body, user) {
   }
   const changes = {
     parties: [...parties, party],
+    notifications: [...store.read('notifications'), notification(
+      'party-created', party.id, `${type} account ${name} created${opening ? ` with an opening balance of ${opening.toFixed(2)}` : ''}`,
+      party.createdAt
+    )],
     audit: [...store.read('audit'), event(user, 'party.created', 'party', party.id, { newValues: party })]
   };
   if (opening) {
