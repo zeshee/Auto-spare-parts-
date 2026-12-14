@@ -143,8 +143,8 @@
       <div class="field"><label>Initial payment</label><input name="paidAmount" type="number" min="0" step="0.01" value="0"></div>
       <div class="field"><label>Payment method</label><select name="paymentMethod"><option value="cash">Cash</option><option value="bank">Bank</option></select></div>
       <div class="field"><label>Deposit account</label><select name="accountId">${accountOptions('cash')}</select></div>
-      </div><h2 style="margin-top:22px">Items</h2><div id="items"><div class="item-row"><input name="itemName" placeholder="Item name" required><input name="quantity" type="number" min="0.01" step="0.01" placeholder="Qty" required><input name="rate" type="number" min="0" step="0.01" placeholder="Rate" required><output>—</output><button type="button" class="secondary remove">×</button></div></div>
-      <button type="button" class="secondary" id="add-item">Add item</button><div class="field" style="margin-top:15px"><label>Notes</label><textarea name="notes"></textarea></div>
+      </div><h2 class="section-heading">Items</h2><div id="items"><div class="item-row"><input name="itemName" placeholder="Item name" required><input name="quantity" type="number" min="0.01" step="0.01" placeholder="Qty" required><input name="rate" type="number" min="0" step="0.01" placeholder="Rate" required><output>—</output><button type="button" class="secondary remove">×</button></div></div>
+      <button type="button" class="secondary" id="add-item">Add item</button><div class="field notes-field"><label>Notes</label><textarea name="notes"></textarea></div>
       <div class="actions"><button class="primary" type="submit">Save ${isSale ? 'sale' : 'purchase'}</button></div></form></section>`);
     document.querySelector('#open-digital-journal').addEventListener('click', () => { state.page = 'journal'; render(); });
     const itemContainer = document.querySelector('#items');
@@ -267,11 +267,11 @@
       <div class="field"><label>Account name</label><input name="name" maxlength="100" required></div><div class="field"><label>Type</label><select name="type"><option value="cash">Cash</option><option value="bank">Bank</option></select></div>
       <div class="field"><label>Account number (optional)</label><input name="accountNumber" maxlength="80"></div><div class="field"><label>Opening balance</label><input name="openingBalance" type="number" min="0" step="0.01" value="0"></div>
       <button class="primary">Create account</button></form>` : ''}
-      <h3 style="margin-top:20px">Transfer between accounts</h3><form id="transfer-form" class="fields">
+      <h3 class="financial-subheading">Transfer between accounts</h3><form id="transfer-form" class="fields">
       <div class="field"><label>From</label><select name="sourceAccountId" required>${accountOptions}</select></div><div class="field"><label>To</label><select name="destinationAccountId" required>${accountOptions}</select></div>
       <div class="field"><label>Amount</label><input name="amount" type="number" min="0.01" step="0.01" required></div><div class="field"><label>Reference</label><input name="reference" maxlength="120"></div>
       <button class="primary">Record transfer</button></form>
-      ${state.user.role === 'Admin' ? `<h3 style="margin-top:20px">Reconcile account</h3><form id="reconcile-form" class="fields">
+      ${state.user.role === 'Admin' ? `<h3 class="financial-subheading">Reconcile account</h3><form id="reconcile-form" class="fields">
       <div class="field"><label>Account</label><select name="accountId" required>${accountOptions}</select></div><div class="field"><label>Statement date</label><input name="statementDate" type="date" value="${new Date().toISOString().slice(0, 10)}" required></div>
       <div class="field"><label>Statement balance</label><input name="statementBalance" type="number" step="0.01" required></div>
       <div class="field"><label>Unreconciled entries to clear</label><select name="entryIds" multiple size="5"></select></div><button class="primary">Reconcile selected entries</button></form>` : ''}
@@ -285,7 +285,7 @@
           if (to) query.set('to', to);
           const suffix = query.size ? `?${query}` : '';
           const statement = await getData(`/api/ledger/${button.dataset.id}${suffix}`);
-          target.innerHTML = `<div class="fields"><div class="field"><label>From</label><input id="ledger-from" type="date" value="${esc(from)}"></div><div class="field"><label>To</label><input id="ledger-to" type="date" value="${esc(to)}"></div><button class="secondary" id="ledger-filter">Filter statement</button></div><h2 style="margin-top:20px">${esc(statement.party.name)} · Customer balance ${money(statement.receivable)} · Supplier balance ${money(statement.payable)}</h2>${table(statement.records, ['date', 'type', 'reference', 'debit', 'credit', 'balance'], ['Date', 'Entry', 'Reference', 'Debit', 'Credit', 'Net balance'])}`;
+          target.innerHTML = `<div class="fields"><div class="field"><label>From</label><input id="ledger-from" type="date" value="${esc(from)}"></div><div class="field"><label>To</label><input id="ledger-to" type="date" value="${esc(to)}"></div><button class="secondary" id="ledger-filter">Filter statement</button></div><h2 class="financial-subheading">${esc(statement.party.name)} · Customer balance ${money(statement.receivable)} · Supplier balance ${money(statement.payable)}</h2>${table(statement.records, ['date', 'type', 'reference', 'debit', 'credit', 'balance'], ['Date', 'Entry', 'Reference', 'Debit', 'Credit', 'Net balance'])}`;
           target.querySelector('#ledger-filter').addEventListener('click', async () => {
             try {
               await loadStatement(target.querySelector('#ledger-from').value, target.querySelector('#ledger-to').value);
@@ -335,7 +335,7 @@
     }
     document.querySelector('#add-party').addEventListener('click', () => {
       const panel = document.querySelector('.panel');
-      panel.insertAdjacentHTML('afterbegin', `<form id="party-form" class="fields" style="margin-bottom:20px">
+      panel.insertAdjacentHTML('afterbegin', `<form id="party-form" class="fields party-creation-form">
         <div class="field"><label>Name</label><input name="name" required></div><div class="field"><label>Type</label><select name="type"><option value="customer">Customer</option><option value="supplier">Supplier</option><option value="both">Both</option></select></div>
         <div class="field"><label>Mobile</label><input name="mobile"></div><div class="field"><label>Opening balance</label><input name="openingBalance" type="number" min="0" step="0.01" value="0"></div>
         <div class="field"><label>Opening direction</label><select name="openingDirection"><option value="zero">No opening balance</option><option value="debit">Debit</option><option value="credit">Credit</option></select></div><button class="primary">Save party</button></form>`);
@@ -720,7 +720,7 @@
       ? `<option value="${esc(value.printerName)}" selected>${esc(value.printerName)} (not detected)</option>` : '';
     const printerSetting = state.user.role === 'Admin' ? `<div class="field"><label>Windows host printer</label><select name="printerName"><option value="">Not configured</option>${savedPrinterOption}${printerInfo.printers.map(printer => `<option value="${esc(printer)}" ${value.printerName === printer ? 'selected' : ''}>${esc(printer)}</option>`).join('')}</select><small>${printerInfo.available ? 'Printing is handled by this Windows host.' : 'Host USB printer selection is available when running on Windows.'}</small></div>` : '';
     let companyLogo = value.companyLogo || '';
-    const logoSetting = state.user.role === 'Admin' ? `<div class="field"><label>Company logo (PNG, JPEG, or WebP; max 500 KB)</label><input id="company-logo-file" type="file" accept="image/png,image/jpeg,image/webp"><img id="company-logo-preview" alt="Company logo preview" src="${esc(companyLogo)}" style="max-width:180px;max-height:100px;${companyLogo ? '' : 'display:none'}"><button class="secondary" type="button" id="company-logo-clear">Clear logo</button></div>` : '';
+    const logoSetting = state.user.role === 'Admin' ? `<div class="field"><label>Company logo (PNG, JPEG, or WebP; max 500 KB)</label><input id="company-logo-file" type="file" accept="image/png,image/jpeg,image/webp"><img id="company-logo-preview" class="company-logo-preview${companyLogo ? '' : ' is-hidden'}" alt="Company logo preview" src="${esc(companyLogo)}"><button class="secondary" type="button" id="company-logo-clear">Clear logo</button></div>` : '';
     shell(`<section class="panel"><form id="settings-form" class="fields"><div class="field"><label>Company name</label><input name="companyName" value="${esc(value.companyName)}"></div><div class="field"><label>Sales invoice prefix</label><input name="salesInvoicePrefix" value="${esc(value.salesInvoicePrefix || 'SAL')}" minlength="2" maxlength="8" pattern="[A-Za-z0-9]{2,8}" required></div><div class="field"><label>Purchase invoice prefix</label><input name="purchaseInvoicePrefix" value="${esc(value.purchaseInvoicePrefix || 'PUR')}" minlength="2" maxlength="8" pattern="[A-Za-z0-9]{2,8}" required></div><div class="field"><label>Automatic ledger posting</label><select name="autoLedgerPosting"><option value="true" ${value.autoLedgerPosting ? 'selected' : ''}>On</option><option value="false" ${!value.autoLedgerPosting ? 'selected' : ''}>Off</option></select></div><div class="field"><label>Posting delay (hours)</label><input name="postingDelayHours" type="number" min="1" max="720" step="1" value="${esc(value.postingDelayHours || 24)}"></div><div class="field"><label>Automatic backup interval (hours)</label><input name="backupIntervalHours" type="number" min="1" max="720" step="1" value="${esc(value.backupIntervalHours || 24)}"></div><div class="field"><label>Backup retention (copies)</label><input name="backupRetentionCount" type="number" min="1" max="365" step="1" value="${esc(value.backupRetentionCount || 30)}"></div>${printerSetting}${logoSetting}<button class="primary">Save settings</button>${state.user.role === 'Admin' ? '<button class="secondary" type="button" id="printer-test">Test selected printer</button>' : ''}</form><p class="sub">Last automatic backup: ${esc(value.lastAutomaticBackupAt || 'Not yet created')}</p><p class="sub">Prefix changes apply to new invoices only; existing invoice numbers are retained.</p></section>
       <section class="panel"><h2>Local data backup</h2><p class="sub">Backups are stored outside public web assets in the host data directory.</p><div class="actions"><button class="primary" id="backup-create">Create backup</button><button class="secondary" id="backup-list">Show backups</button></div><div id="backup-listing"></div></section>`);
     document.querySelector('#settings-form').addEventListener('submit', async e => {
@@ -739,7 +739,7 @@
         companyLogo = String(reader.result);
         const preview = document.querySelector('#company-logo-preview');
         preview.src = companyLogo;
-        preview.style.display = 'block';
+        preview.classList.remove('is-hidden');
       });
       reader.addEventListener('error', () => fail('The logo file could not be read.'));
       reader.readAsDataURL(file);
@@ -748,7 +748,7 @@
       companyLogo = '';
       const preview = document.querySelector('#company-logo-preview');
       preview.removeAttribute('src');
-      preview.style.display = 'none';
+      preview.classList.add('is-hidden');
       document.querySelector('#company-logo-file').value = '';
     });
     document.querySelector('#printer-test')?.addEventListener('click', async () => {
@@ -796,7 +796,7 @@
   }
   async function companyProfile() {
     const value = await getData('/api/settings');
-    shell(`<section class="panel"><form id="profile-form" class="fields"><div class="field"><label>Company name</label><input name="companyName" value="${esc(value.companyName || 'MASHALLAH AUTO SPARE PARTS')}"></div><div class="field"><label>Phone</label><input name="phone" value="${esc(value.phone)}"></div><div class="field"><label>Address</label><textarea name="address">${esc(value.address)}</textarea></div><div class="field"><label>Currency</label><select name="currency"><option value="PKR" ${!value.currency || value.currency === 'PKR' ? 'selected' : ''}>PKR</option><option value="USD" ${value.currency === 'USD' ? 'selected' : ''}>USD</option></select><small>Changing currency changes display labels only; it does not convert existing balances. Set it before recording transactions.</small></div><div class="field"><label>Company logo</label>${value.companyLogo ? `<img src="${esc(value.companyLogo)}" alt="Company logo" style="max-width:180px;max-height:100px">` : '<span>Not uploaded</span>'} <button type="button" class="secondary" data-page="settings">Manage logo in Settings</button></div><button class="primary">Save profile</button></form></section>`);
+    shell(`<section class="panel"><form id="profile-form" class="fields"><div class="field"><label>Company name</label><input name="companyName" value="${esc(value.companyName || 'MASHALLAH AUTO SPARE PARTS')}"></div><div class="field"><label>Phone</label><input name="phone" value="${esc(value.phone)}"></div><div class="field"><label>Address</label><textarea name="address">${esc(value.address)}</textarea></div><div class="field"><label>Currency</label><select name="currency"><option value="PKR" ${!value.currency || value.currency === 'PKR' ? 'selected' : ''}>PKR</option><option value="USD" ${value.currency === 'USD' ? 'selected' : ''}>USD</option></select><small>Changing currency changes display labels only; it does not convert existing balances. Set it before recording transactions.</small></div><div class="field"><label>Company logo</label>${value.companyLogo ? `<img src="${esc(value.companyLogo)}" class="company-logo-preview" alt="Company logo">` : '<span>Not uploaded</span>'} <button type="button" class="secondary" data-page="settings">Manage logo in Settings</button></div><button class="primary">Save profile</button></form></section>`);
     document.querySelector('#profile-form').addEventListener('submit', async e => {
       e.preventDefault(); const current = await getData('/api/settings');
       try {

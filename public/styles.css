@@ -57,6 +57,12 @@ th { color: var(--muted); font-size: 12px; font-weight: 650; }
 .auth-card h1 { font-size: 22px; }
 .auth-card form { display: grid; gap: 14px; margin-top: 22px; }
 .item-row { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 8px; margin: 9px 0; align-items: center; }
+.section-heading { margin-top: 22px; }
+.notes-field { margin-top: 15px; }
+.financial-subheading { margin-top: 20px; }
+.party-creation-form { margin-bottom: 20px; }
+.company-logo-preview { max-width: 180px; max-height: 100px; }
+.company-logo-preview.is-hidden { display: none; }
 .mobile-menu { display: none; }
 @media (max-width: 900px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
