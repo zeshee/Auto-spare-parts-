@@ -267,6 +267,11 @@ async function createFinancialAccountLocked(store, body, user) {
   ]));
   await store.transaction({
     financialAccounts: [...accounts, account], cashbook, accountingEntries,
+    notifications: [...store.read('notifications'), notification(
+      'financial-account-created', account.id,
+      `${type === 'cash' ? 'Cash' : 'Bank'} account ${name} created${openingBalance ? ` with an opening balance of ${openingBalance.toFixed(2)}` : ''}`,
+      account.createdAt
+    )],
     audit: [...store.read('audit'), event(user, 'financial-account.created', 'financial-account', account.id, { newValues: account })]
   });
   return account;
@@ -410,6 +415,11 @@ async function transferFundsLocked(store, body, user, idempotencyKey) {
   ])];
   await store.transaction({
     cashbook, accountingEntries,
+    notifications: [...store.read('notifications'), notification(
+      'account-transfer-recorded', transferId,
+      `${value.toFixed(2)} transferred from ${source.name} to ${destination.name}`,
+      common.date
+    )],
     audit: [...store.read('audit'), event(user, 'financial-account.transfer', 'transfer', transferId, { newValues: { sourceAccountId: source.id, destinationAccountId: destination.id, amount: value } })]
   });
   return transferId;
@@ -448,6 +458,11 @@ async function reconcileFinancialAccountLocked(store, accountId, body, user) {
   await store.transaction({
     cashbook: cashbook.map(entry => selectedIds.has(entry.id) ? { ...entry, reconciliationId, reconciledAt, reconciledBy: user.id } : entry),
     reconciliations: [...store.read('reconciliations'), reconciliation],
+    notifications: [...store.read('notifications'), notification(
+      'account-reconciled', reconciliationId,
+      `${account.name} reconciled through ${statementDate} at ${statementBalance.toFixed(2)}`,
+      reconciledAt
+    )],
     audit: [...store.read('audit'), event(user, 'financial-account.reconciled', 'financial-account', account.id, { newValues: reconciliation })]
   });
   return reconciliation;

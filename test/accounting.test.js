@@ -431,6 +431,7 @@ test('cash and bank accounts persist openings, transfers are idempotent, and rec
   const cash = await createFinancialAccount(store, {
     name: 'Front counter', type: 'cash', openingBalance: 20
   }, admin);
+  assert.equal(store.read('notifications').filter(item => item.type === 'financial-account-created').length, 2);
   const openingCash = financialAccountStatements(store).find(account => account.id === cash.id);
   assert.equal(openingCash.balance, 20);
   const transferId = await transferFunds(store, {
@@ -439,6 +440,7 @@ test('cash and bank accounts persist openings, transfers are idempotent, and rec
   assert.equal(await transferFunds(store, {
     sourceAccountId: bank.id, destinationAccountId: cash.id, amount: 40
   }, admin, 'transfer-one'), transferId);
+  assert.equal(store.read('notifications').filter(item => item.entityId === transferId && item.type === 'account-transfer-recorded').length, 1);
   let balances = financialAccountStatements(store);
   assert.equal(balances.find(account => account.id === bank.id).balance, 60);
   assert.equal(balances.find(account => account.id === cash.id).balance, 60);
@@ -454,6 +456,7 @@ test('cash and bank accounts persist openings, transfers are idempotent, and rec
     statementBalance: 60
   }, admin);
   assert.equal(reconciliation.statementBalance, 60);
+  assert.equal(store.read('notifications').filter(item => item.entityId === reconciliation.id && item.type === 'account-reconciled').length, 1);
   assert.equal(store.read('cashbook').filter(entry => entry.accountId === bank.id && entry.reconciliationId).length, 2);
   assert.deepEqual(calculateBalances(store), { receivables: 0, payables: 0, cash: 60, bank: 60 });
   await assert.rejects(() => transferFunds(store, {
