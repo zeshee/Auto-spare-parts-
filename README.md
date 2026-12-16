@@ -4,7 +4,7 @@ A Node.js/Express LAN business-management application with a responsive vanilla-
 
 ## Current implementation state
 
-The current working slice implements first-run administrator creation, persisted local sessions, server-side permission checks, sales and purchases, parties/opening entries, invoice-allocated payments, return credits/refunds and reversals, a Digital Journal, dashboards/reports, audit events, WAL JSON transactions and local checksum-verified backups. It remains an **incomplete, non-production accounting application**: exchanges, multi-bank accounts, full accounting reconciliation, printer adapter, complete user administration and Windows/LAN acceptance remain open. See [DEVELOPMENT_CHECKLIST.md](DEVELOPMENT_CHECKLIST.md).
+The application includes first-run administrator creation, persisted local sessions, server-side permission checks, sales and purchases, parties/opening entries, allocated and advance payments, return credits/refunds and reversals, linked exchanges, temporary-customer journal transfers, account-linked cash/bank subledgers, transfers and statement reconciliation, balanced accounting journals, Trial Balance, Profit & Loss and Balance Sheet reports, expense/payroll posting, company logo/profile settings, audit events, WAL JSON transactions, checksum-verified backups with scheduling/retention, and a mocked Windows host-printer adapter. It remains an **incomplete, non-production accounting application**: a fully configurable general ledger, physical Windows printer verification, and Windows/LAN acceptance remain open. No stock deductions or valuation are implemented. See [DEVELOPMENT_CHECKLIST.md](DEVELOPMENT_CHECKLIST.md).
 
 ## Run locally
 
@@ -34,4 +34,4 @@ Data defaults to `./data` and is excluded from Git. Set `DATA_DIR` to a protecte
 - [Test results](TEST_REPORT.md)
 - [Development checklist](DEVELOPMENT_CHECKLIST.md)
 
-Do not enter live business/customer data until the open production-critical checklist items are resolved and independently verified. Host-PC USB printing is not implemented; browser print runs on the client device.
+Do not enter live business/customer data until the open production-critical checklist items are resolved and independently verified. The Windows host printer adapter has only safe mock coverage here; physical hardware and LAN deployment have not been tested.

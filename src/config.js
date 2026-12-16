@@ -35,6 +35,8 @@ module.exports = {
   cookieSecure: process.env.COOKIE_SECURE === 'true',
   collections: [
     'users', 'parties', 'sales', 'purchases', 'payments', 'journal',
-    'ledger', 'cashbook', 'returns', 'notifications', 'audit', 'settings'
+    'ledger', 'cashbook', 'financialAccounts', 'reconciliations', 'accountingEntries',
+    'returns', 'exchanges', 'expenses', 'expenseCategories', 'employees', 'payroll',
+    'notifications', 'audit', 'settings'
   ]
 };

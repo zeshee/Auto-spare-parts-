@@ -70,6 +70,17 @@ class JsonSessionStore extends session.Store {
     this.sessions.clear();
     this.persist().then(() => callback(null), callback);
   }
+
+  async revokeUserSessions(userId) {
+    let changed = false;
+    for (const [sid, data] of this.sessions) {
+      if (data.userId === userId) {
+        this.sessions.delete(sid);
+        changed = true;
+      }
+    }
+    if (changed) await this.persist();
+  }
 }
 
 module.exports = { JsonSessionStore };
